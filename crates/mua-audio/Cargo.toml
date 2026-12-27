@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Maifee Ul Asad
+[package]
+name         = "mua-audio"
+description  = "MUA Engine — audio mixing and 3D spatialization"
+version.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+authors.workspace      = true
+license.workspace      = true
+repository.workspace   = true
+
+[dependencies]
+mua-math.workspace = true
+
+[lints]
+workspace = true
