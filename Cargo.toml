@@ -5,7 +5,7 @@
 
 [workspace]
 resolver = "2"
-members  = ["crates/mua-audio"]
+members  = ["crates/mua-audio", "crates/mua-audio-out"]
 
 [workspace.package]
 version      = "2027.1.0"

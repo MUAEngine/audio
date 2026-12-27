@@ -11,6 +11,53 @@ Mixing and 3D spatialization.
 
 ---
 
+## It makes sound now: `mua-audio-out`
+
+`mua-audio` renders into a buffer and deliberately stops there — pure,
+real-time safe, `unsafe_code = "forbid"`. Something has to hand that buffer to
+the operating system, and that something cannot be any of those things.
+
+`mua-audio-out` is that boundary, and **the only crate here where `unsafe` is
+allowed**. That is the point of the split: the DSP stays provably safe, and the
+device glue is 300 reviewable lines of `dlopen` against `libasound`.
+
+```rust
+let (player, problem) = AudioPlayer::start_or_silent(48_000);
+if let Some(e) = problem {
+    log::warn!("running without sound: {e}");
+}
+player.with_mixer(|mixer| mixer.play(&explosion));
+```
+
+| Decision | Why |
+|----------|-----|
+| `dlopen`, not linking | A machine without `libasound` should run the game silently, not fail to start — and nobody compiling the engine should need the -dev package |
+| `libasound.so.2` tried before `libasound.so` | The unversioned name is in the -dev package and is routinely absent on a machine that plays sound perfectly well |
+| `snd_pcm_set_params` | One call covers format, access, channels, rate, resampling and latency. The full `hw_params` path is a dozen calls for the same result |
+| `SND_PCM_FORMAT_FLOAT_LE`, interleaved | Exactly what the mixer already produces, so there is no conversion step to get wrong |
+| An underrun is **recovered**, not reported | A dropped buffer is a click; a game that stops playing audio because one frame was late is worse than a click |
+| A device that goes away ends the thread | Unplugged, or the session took it. The game keeps running, silently, rather than spinning on an error |
+| **No `Drop` on the library handle** | A function pointer out of it may still be executing on the audio thread during teardown, and unmapping that code is a segfault with a useless backtrace |
+| `start_silent` runs the mixer on a clock | A cutscene that waits for a line of dialogue must not hang on a headless machine. Timing-dependent logic behaves the same with and without a speaker |
+
+The silent clock sleeps against a target measured **from the start**, not
+accumulated — otherwise every sleep's overshoot adds up and a minute of game
+time arrives late.
+
+### The lock, honestly
+
+The mixer lives behind a `Mutex` and the audio thread holds it while rendering
+one buffer — about a millisecond for a few dozen voices. `with_mixer` can block
+for that long. A lock-free command queue avoids it and is the right answer at
+higher voice counts; this is the honest simple version, documented, rather than
+a queue whose failure mode is a command silently dropped.
+
+### What a test cannot check
+
+That samples reach a speaker. `cargo run --example check -p mua-audio-out`
+plays a 440 Hz tone and reports what it found — on this machine, a real device
+and 34,816 frames in 700 ms, which is 48 kHz to within a buffer.
+
 ## This crate produces samples and nothing else
 
 It fills a buffer of interleaved stereo `f32` and stops. Something else hands
